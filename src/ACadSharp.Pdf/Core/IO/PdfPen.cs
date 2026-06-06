@@ -7,6 +7,7 @@ using ACadSharp.Tables;
 using CSMath;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 
@@ -267,7 +268,11 @@ namespace ACadSharp.Pdf.Core.IO
 			this._sb.Append(PdfKey.TypeFont);
 			this._sb.AppendLine();
 
-			this.appendXY(text.InsertPoint, "Td");
+			//Text matrix: place the text at its insertion point and apply its rotation.
+			XYZ position = transform.ApplyTransform(text.InsertPoint);
+			double cos = Math.Cos(text.Rotation);
+			double sin = Math.Sin(text.Rotation);
+			this._sb.AppendLine($"{this.toPdfMatrixValue(cos)} {this.toPdfMatrixValue(sin)} {this.toPdfMatrixValue(-sin)} {this.toPdfMatrixValue(cos)} {this.toPdfDouble(position.X)} {this.toPdfDouble(position.Y)} {PdfKey.TextMatrix}");
 
 			switch (text)
 			{
@@ -323,6 +328,12 @@ namespace ACadSharp.Pdf.Core.IO
 		private string toPdfDouble(double value)
 		{
 			return (value / this.DenominatorScale).ToPdfUnit(this.PaperUnits).ToString(this._configuration.DecimalFormat);
+		}
+
+		private string toPdfMatrixValue(double value)
+		{
+			//Dimensionless matrix coefficients must not be scaled nor unit-converted.
+			return value.ToString(this._configuration.DecimalFormat, CultureInfo.InvariantCulture);
 		}
 
 		private void writeEntityEnd(Entity entity)

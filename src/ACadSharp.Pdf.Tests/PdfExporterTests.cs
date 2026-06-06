@@ -81,6 +81,28 @@ namespace ACadSharp.Pdf.Tests
 			Assert.Contains("/BaseFont /Helvetica", content);
 		}
 
+		[Fact]
+		public void TextRotationTest()
+		{
+			CadDocument doc = new CadDocument();
+			//A 90 degrees rotation produces the text matrix "0 1 -1 0 x y Tm".
+			doc.Entities.Add(new TextEntity() { Value = "Text", Height = 2.5, Rotation = System.Math.PI / 2 });
+
+			string content;
+			using (MemoryStream stream = new MemoryStream())
+			{
+				PdfExporter exporter = new PdfExporter(stream);
+				exporter.AddModelSpace(doc);
+				exporter.Close();
+
+				content = Encoding.ASCII.GetString(stream.ToArray());
+			}
+
+			//The text rotation must be written as a text matrix (Tm).
+			Assert.Contains("0 1 -1 0", content);
+			Assert.Contains("Tm", content);
+		}
+
 		[Theory]
 		[MemberData(nameof(LayoutNames))]
 		public void WriteLayouts(string name)
