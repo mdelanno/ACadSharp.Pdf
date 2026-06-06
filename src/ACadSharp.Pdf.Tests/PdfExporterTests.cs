@@ -1,6 +1,8 @@
 using ACadSharp.Entities;
 using ACadSharp.IO;
 using ACadSharp.Pdf.Core;
+using CSMath;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using Xunit;
@@ -101,6 +103,65 @@ namespace ACadSharp.Pdf.Tests
 			//The text rotation must be written as a text matrix (Tm).
 			Assert.Contains("0 1 -1 0", content);
 			Assert.Contains("Tm", content);
+		}
+
+		[Fact]
+		public void RightJustifiedTextIsShiftedLeftTest()
+		{
+			CultureInfo previousCulture = CultureInfo.CurrentCulture;
+
+			try
+			{
+				//Parse the generated coordinates with a fixed decimal separator.
+				CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
+				CadDocument doc = new CadDocument();
+				doc.Entities.Add(new TextEntity() { Value = "WWWW", Height = 2.5, HorizontalAlignment = TextHorizontalAlignment.Left, InsertPoint = new XYZ(100, 50, 0) });
+				doc.Entities.Add(new TextEntity() { Value = "WWWW", Height = 2.5, HorizontalAlignment = TextHorizontalAlignment.Right, AlignmentPoint = new XYZ(100, 50, 0) });
+
+				string content;
+				using (MemoryStream stream = new MemoryStream())
+				{
+					PdfExporter exporter = new PdfExporter(stream);
+					exporter.AddModelSpace(doc);
+					exporter.Close();
+
+					content = Encoding.ASCII.GetString(stream.ToArray());
+				}
+
+				double leftX = double.NaN;
+				double rightX = double.NaN;
+				int count = 0;
+				foreach (string raw in content.Split('\n'))
+				{
+					string textLine = raw.Trim();
+					if (!textLine.EndsWith(PdfKey.TextMatrix))
+					{
+						continue;
+					}
+
+					double x = double.Parse(textLine.Split(' ')[4], CultureInfo.InvariantCulture);
+					if (count == 0)
+					{
+						leftX = x;
+					}
+					else
+					{
+						rightX = x;
+					}
+
+					count++;
+				}
+
+				//The right justified text ends at the alignment point, so it starts
+				//further left than the left justified text placed at the same point.
+				Assert.Equal(2, count);
+				Assert.True(rightX < leftX);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = previousCulture;
+			}
 		}
 
 		[Theory]

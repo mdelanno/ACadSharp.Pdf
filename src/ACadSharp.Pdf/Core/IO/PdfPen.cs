@@ -258,37 +258,122 @@ namespace ACadSharp.Pdf.Core.IO
 
 		private void drawText(IText text, Transform transform)
 		{
+			string[] lines = this.getTextLines(text);
+			XYZ anchor = transform.ApplyTransform(this.getAnchorPoint(text));
+			double cos = Math.Cos(text.Rotation);
+			double sin = Math.Sin(text.Rotation);
+
 			this._sb.AppendLine(PdfKey.BasicTextStart);
 
 			//Font resource declared in the page's resource dictionary (see PdfPage).
-			this._sb.Append(PdfFont.DefaultResourceName);
-			this._sb.Append(' ');
-			this._sb.Append(this.toPdfDouble(text.Height));
-			this._sb.Append(' ');
-			this._sb.Append(PdfKey.TypeFont);
-			this._sb.AppendLine();
+			this._sb.AppendLine($"{PdfFont.DefaultResourceName} {this.toPdfDouble(text.Height)} {PdfKey.TypeFont}");
 
-			//Text matrix: place the text at its insertion point and apply its rotation.
-			XYZ position = transform.ApplyTransform(text.InsertPoint);
-			double cos = Math.Cos(text.Rotation);
-			double sin = Math.Sin(text.Rotation);
-			this._sb.AppendLine($"{this.toPdfMatrixValue(cos)} {this.toPdfMatrixValue(sin)} {this.toPdfMatrixValue(-sin)} {this.toPdfMatrixValue(cos)} {this.toPdfDouble(position.X)} {this.toPdfDouble(position.Y)} {PdfKey.TextMatrix}");
-
-			switch (text)
+			for (int i = 0; i < lines.Length; i++)
 			{
-				case MText mtext:
-					this._sb.AppendLine($"{this.toPdfDouble(text.Height)} TL");
-					foreach (var l in mtext.GetTextLines())
-					{
-						this._sb.AppendLine($"T* ({l}) {PdfKey.TextString}");
-					}
-					break;
-				default:
-					this._sb.AppendLine($"({text.Value}) {PdfKey.TextString}");
-					break;
+				string line = lines[i];
+
+				//Offset of the line baseline relative to the anchor, in text space:
+				//dx applies the horizontal justification, dy stacks the lines and
+				//applies the vertical justification.
+				double dx = this.getHorizontalOffset(text, HelveticaMetrics.MeasureWidth(line, text.Height));
+				double dy = this.getVerticalOffset(text, i, lines.Length);
+
+				//Rotate the offset and place the line with a text matrix.
+				double x = anchor.X + dx * cos - dy * sin;
+				double y = anchor.Y + dx * sin + dy * cos;
+
+				this._sb.AppendLine($"{this.toPdfMatrixValue(cos)} {this.toPdfMatrixValue(sin)} {this.toPdfMatrixValue(-sin)} {this.toPdfMatrixValue(cos)} {this.toPdfDouble(x)} {this.toPdfDouble(y)} {PdfKey.TextMatrix}");
+				this._sb.AppendLine($"({line}) {PdfKey.TextString}");
 			}
 
 			this._sb.AppendLine(PdfKey.BasicTextEnd);
+		}
+
+		private string[] getTextLines(IText text)
+		{
+			if (text is MText mtext)
+			{
+				return mtext.GetTextLines();
+			}
+
+			return new string[] { text.Value };
+		}
+
+		private XYZ getAnchorPoint(IText text)
+		{
+			//For a single line text the alignment point is meaningful only when the
+			//justification is not left/baseline; otherwise the insertion point is used.
+			if (text is TextEntity entity
+				&& (entity.HorizontalAlignment != TextHorizontalAlignment.Left
+					|| entity.VerticalAlignment != TextVerticalAlignmentType.Baseline))
+			{
+				return entity.AlignmentPoint;
+			}
+
+			return text.InsertPoint;
+		}
+
+		private double getHorizontalOffset(IText text, double lineWidth)
+		{
+			switch (text)
+			{
+				case TextEntity entity:
+					switch (entity.HorizontalAlignment)
+					{
+						case TextHorizontalAlignment.Center:
+						case TextHorizontalAlignment.Middle:
+							return -lineWidth / 2;
+						case TextHorizontalAlignment.Right:
+							return -lineWidth;
+						default:
+							return 0;
+					}
+				case MText mtext:
+					//Horizontal part of the attachment point: 0 left, 1 center, 2 right.
+					switch (((int)mtext.AttachmentPoint - 1) % 3)
+					{
+						case 1:
+							return -lineWidth / 2;
+						case 2:
+							return -lineWidth;
+						default:
+							return 0;
+					}
+				default:
+					return 0;
+			}
+		}
+
+		private double getVerticalOffset(IText text, int lineIndex, int lineCount)
+		{
+			double height = text.Height;
+
+			switch (text)
+			{
+				case TextEntity entity:
+					switch (entity.VerticalAlignment)
+					{
+						case TextVerticalAlignmentType.Top:
+							return -height;
+						case TextVerticalAlignmentType.Middle:
+							return -height / 2;
+						default:
+							return 0;
+					}
+				case MText mtext:
+					//Vertical part of the attachment point: 0 top, 1 middle, 2 bottom.
+					switch (((int)mtext.AttachmentPoint - 1) / 3)
+					{
+						case 1:
+							return lineCount * height / 2 - (lineIndex + 1) * height;
+						case 2:
+							return (lineCount - 1 - lineIndex) * height;
+						default:
+							return -(lineIndex + 1) * height;
+					}
+				default:
+					return -(lineIndex + 1) * height;
+			}
 		}
 
 		private void drawViewport(Viewport viewport)
