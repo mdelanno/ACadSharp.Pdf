@@ -259,8 +259,8 @@ namespace ACadSharp.Pdf.Core.IO
 		{
 			this._sb.AppendLine(PdfKey.BasicTextStart);
 
-			this._sb.Append("/F");
-			this._sb.Append("1");   //Font id in the pdf, the font definition should be embedded
+			//Font resource declared in the page's resource dictionary (see PdfPage).
+			this._sb.Append(PdfFont.DefaultResourceName);
 			this._sb.Append(' ');
 			this._sb.Append(this.toPdfDouble(text.Height));
 			this._sb.Append(' ');

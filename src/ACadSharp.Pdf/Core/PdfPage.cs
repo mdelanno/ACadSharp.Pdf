@@ -64,6 +64,11 @@ namespace ACadSharp.Pdf.Core
 
 		public PdfContent Contents { get; }
 
+		/// <summary>
+		/// Font used to draw the text entities of this page.
+		/// </summary>
+		public PdfFont Font { get; } = new PdfFont(PdfFont.DefaultResourceName, "/Helvetica");
+
 		private readonly PdfPages _parent;
 
 		public PdfPage(PdfPages pages)
@@ -82,6 +87,16 @@ namespace ACadSharp.Pdf.Core
 			mediaBox.Add(new PdfReference<double>(() => this.Width));
 			mediaBox.Add(new PdfReference<double>(() => this.Height));
 			this.Items.Add("/MediaBox", mediaBox);
+
+			//Declare the font as a page resource so viewers do not fall back to
+			//an arbitrary substitute font.
+			PdfInlineDictionary fonts = new PdfInlineDictionary();
+			fonts.Items.Add(this.Font.ResourceName, this.Font);
+
+			PdfInlineDictionary resources = new PdfInlineDictionary();
+			resources.Items.Add("/Font", fonts);
+
+			this.Items.Add("/Resources", resources);
 		}
 
 		public override void SetId(ref int currNumber)

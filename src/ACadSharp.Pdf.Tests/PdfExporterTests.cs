@@ -1,5 +1,8 @@
+using ACadSharp.Entities;
 using ACadSharp.IO;
+using ACadSharp.Pdf.Core;
 using System.IO;
+using System.Text;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -53,6 +56,29 @@ namespace ACadSharp.Pdf.Tests
 			PdfExporter exporter = this.getPdfExporter(filename);
 			exporter.AddModelSpace(doc);
 			exporter.Close();
+		}
+
+		[Fact]
+		public void FontResourceTest()
+		{
+			CadDocument doc = new CadDocument();
+			doc.Entities.Add(new TextEntity() { Value = "Text", Height = 2.5 });
+
+			string content;
+			using (MemoryStream stream = new MemoryStream())
+			{
+				PdfExporter exporter = new PdfExporter(stream);
+				exporter.AddModelSpace(doc);
+				exporter.Close();
+
+				content = Encoding.ASCII.GetString(stream.ToArray());
+			}
+
+			//The font referenced in the content stream must be declared as a page
+			//resource so viewers do not fall back to an arbitrary substitute font.
+			Assert.Contains("/Resources", content);
+			Assert.Contains($"{PdfFont.DefaultResourceName} <<", content);
+			Assert.Contains("/BaseFont /Helvetica", content);
 		}
 
 		[Theory]
